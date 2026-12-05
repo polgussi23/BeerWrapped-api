@@ -241,15 +241,20 @@ const sendVerification = async (req, res) => {
 }
 
 async function sendVerificationEmail(email, code) {
+  const { text, html } = renderEmail({
+    title: 'Verifica el teu correu',
+    intro: 'Gràcies per registrar-te a BirraWrapped. Introdueix aquest codi a l\'aplicació per verificar el teu correu.',
+    code,
+    outro: 'Si no t\'has registrat a BirraWrapped, pots ignorar aquest correu.',
+  });
+
   await transporter.sendMail({
     from: '"BirraWrapped" <noreply@polgussi.cat>',
     to: email,
-    subject: 'Verifica el teu correu',
-    html: `
-      <h2>Codi de verificació</h2>
-      <p>El teu codi és: <strong style="font-size: 24px">${code}</strong></p>
-      <p>Caduca en 10 minuts.</p>
-    `
+    subject: 'Verifica el teu correu de BirraWrapped',
+    text,
+    html,
+    headers: mailHeaders,
   });
 }
 
@@ -313,17 +318,62 @@ const resetPassword = async (req, res) => {
 };
 
 async function sendResetEmail(email, code) {
+  const { text, html } = renderEmail({
+    title: 'Recuperació de contrasenya',
+    intro: 'Has demanat recuperar la contrasenya del teu compte de BirraWrapped.',
+    code,
+    outro: 'Si no has estat tu, pots ignorar aquest correu: la teva contrasenya no canviarà.',
+  });
+
   await transporter.sendMail({
     from: '"BirraWrapped" <noreply@polgussi.cat>',
     to: email,
-    subject: 'Recuperació de contrasenya',
-    html: `
-      <h2>Recuperació de contrasenya</h2>
-      <p>El teu codi és: <strong style="font-size: 24px">${code}</strong></p>
-      <p>Caduca en 10 minuts.</p>
-    `
+    subject: 'Recuperació de contrasenya de BirraWrapped',
+    text,
+    html,
+    headers: mailHeaders,
   });
 }
+
+function renderEmail({ title, intro, code, outro }) {
+  const text =
+`Hola,
+
+${intro}
+
+El teu codi és: ${code}
+
+Caduca en 10 minuts. ${outro}
+
+— L'equip de BirraWrapped`;
+
+  const html =
+`<!DOCTYPE html>
+<html lang="ca">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${title}</title>
+</head>
+<body style="font-family: Arial, sans-serif; color: #222; max-width: 480px; margin: auto; padding: 16px;">
+  <h2>${title}</h2>
+  <p>Hola,</p>
+  <p>${intro}</p>
+  <p>El teu codi és:</p>
+  <p style="font-size: 28px; letter-spacing: 4px; margin: 16px 0;"><strong>${code}</strong></p>
+  <p>Caduca en 10 minuts.</p>
+  <p style="color: #666; font-size: 13px;">${outro}</p>
+  <p style="color: #666; font-size: 13px;">— L'equip de BirraWrapped</p>
+</body>
+</html>`;
+
+  return { text, html };
+}
+
+const mailHeaders = {
+  'Auto-Submitted': 'auto-generated',
+  'X-Auto-Response-Suppress': 'All',
+};
 
 export default {
   login,

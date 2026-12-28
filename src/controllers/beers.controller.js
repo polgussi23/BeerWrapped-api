@@ -79,7 +79,10 @@ const updateBeerDateTime = async (req, res) => {
     const {id, userBeerId} = req.params;
     const {date, time, dayOfWeek} = req.body;
     
-    await BeersModel.updateBeerDateTime(userBeerId, date, time, dayOfWeek);
+    const updated = await BeersModel.updateBeerDateTime(id, userBeerId, date, time, dayOfWeek);
+    if (!updated) {
+      return res.status(404).json({ message: 'Beer no trobada' });
+    }
     return res.status(200).json({message: 'Beer actualitzadda correctament'});
   } catch (error) {
     console.error('Error al actualitzar beer:', error);

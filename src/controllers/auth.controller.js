@@ -1,5 +1,6 @@
 // src/controllers/auth.controller.js
 import UserModel from '../models/user.model.js';
+import VerificationCodes from '../services/verificationCode.service.js';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import dotenv from 'dotenv';
@@ -10,7 +11,6 @@ dotenv.config();
 const JWT_SECRET = process.env.JWT_SECRET;
 const REFRESH_TOKEN_SECRET = process.env.REFRESH_TOKEN_SECRET;
 const SALT_ROUNDS = 10;
-const verificationCodes = new Map();
 const transporter = nodemailer.createTransport({
   host: 'mail.polgussi.cat',   // o smtp.polgussi.cat — depèn del proveïdor
   port: 587,                    // 465 (SSL) o 587 (TLS)
@@ -201,42 +201,55 @@ const logout = async (req, res) => {
     }
 };
 
+const isValidEmail = (email) =>
+  typeof email === 'string' && email.length <= 254 && email.includes('@');
+
+const CODE_ERRORS = {
+  missing: 'No hi ha cap codi pendent',
+  expired: 'El codi ha caducat',
+  wrong: 'Codi incorrecte',
+};
+
 const verifyCode = async (req, res) => {
   const { email, code } = req.body;
-  const stored = verificationCodes.get(email);
 
-  if (!stored) {
-    return res.status(400).json({ error: 'No hi ha cap codi pendent' });
+  if (!isValidEmail(email) || typeof code !== 'string') {
+    return res.status(400).json({ error: 'Falten camps obligatoris.' });
   }
 
-  if (Date.now() > stored.expiresAt) {
-    verificationCodes.delete(email);
-    return res.status(400).json({ error: 'El codi ha caducat' });
+  const result = VerificationCodes.consumeCode('verify', email, code);
+  if (result !== 'ok') {
+    return res.status(400).json({ error: CODE_ERRORS[result] });
   }
 
-  if (stored.code !== code) {
-    return res.status(400).json({ error: 'Codi incorrecte' });
+  try {
+    await UserModel.emailVerified(email);
+    return res.status(200).json({ message: 'Correu verificat correctament!' });
+  } catch (error) {
+    console.error('Error verificant el correu:', error);
+    return res.status(500).json({ error: 'Error al verificar el correu.' });
   }
-
-  verificationCodes.delete(email);
-  UserModel.emailVerified(email);
-  console.log("Status 200. Correu verificat");
-  return res.status(200).json({ message: 'Correu verificat correctament!' });
 }
 
 const sendVerification = async (req, res) => {
   const { email } = req.body;
-  const code = generateVerificationCode();
-  const expiresAt = Date.now() + 10 * 60 * 1000;
 
-  verificationCodes.set(email, { code, expiresAt });
+  if (!isValidEmail(email)) {
+    return res.status(400).json({ error: 'El correu és necessari.' });
+  }
+
+  const code = VerificationCodes.issueCode('verify', email);
+  if (!code) {
+    return res.status(429).json({ error: 'Massa codis demanats. Torna-ho a provar més tard.' });
+  }
 
   try {
     await sendVerificationEmail(email, code);
     return res.status(200).json({ message: 'Codi enviat!' });
   } catch (error) {
+    VerificationCodes.cancelCode('verify', email);
     console.error('Error enviant email:', error); // <-- mira aquest log al servidor
-    return res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: 'No s\'ha pogut enviar el codi.' });
   }
 }
 
@@ -258,63 +271,56 @@ async function sendVerificationEmail(email, code) {
   });
 }
 
-function generateVerificationCode() {
-  return Math.floor(100000 + Math.random() * 900000).toString();
-}
-
 const sendResetCode = async (req, res) => {
   const { email } = req.body;
 
-  if (!email) {
+  if (!isValidEmail(email)) {
     return res.status(400).json({ error: 'El correu és necessari.' });
   }
 
-  // Comprovem que l'usuari existeix
-  const user = await UserModel.findByEmail(email);
-  if (!user) {
-    // Per seguretat, no confirmem si el correu existeix o no
-    return res.status(200).json({ message: 'Si el correu existeix, rebràs un codi.' });
+  // Generem el codi abans de mirar si l'usuari existeix, perquè els límits i
+  // els errors siguin iguals tant si el correu està registrat com si no.
+  const code = VerificationCodes.issueCode('reset', email);
+  if (!code) {
+    return res.status(429).json({ error: 'Massa codis demanats. Torna-ho a provar més tard.' });
   }
 
-  const code = generateVerificationCode();
-  const expiresAt = Date.now() + 10 * 60 * 1000; // 10 minuts
-  verificationCodes.set(`reset_${email}`, { code, expiresAt });
-
   try {
+    const user = await UserModel.findByEmail(email);
+    if (!user) {
+      // Per seguretat, no confirmem si el correu existeix o no
+      return res.status(200).json({ message: 'Si el correu existeix, rebràs un codi.' });
+    }
+
     await sendResetEmail(email, code);
-    return res.status(200).json({ message: 'Codi enviat!' });
+    return res.status(200).json({ message: 'Si el correu existeix, rebràs un codi.' });
   } catch (error) {
+    VerificationCodes.cancelCode('reset', email);
     console.error('Error enviant email de reset:', error);
-    return res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: 'No s\'ha pogut enviar el codi.' });
   }
 };
 
 const resetPassword = async (req, res) => {
   const { email, code, newPassword } = req.body;
 
-  if (!email || !code || !newPassword) {
+  if (!isValidEmail(email) || typeof code !== 'string' || typeof newPassword !== 'string' || !newPassword) {
     return res.status(400).json({ error: 'Falten camps obligatoris.' });
   }
 
-  const stored = verificationCodes.get(`reset_${email}`);
-
-  if (!stored) {
-    return res.status(400).json({ error: 'No hi ha cap codi pendent.' });
-  }
-  if (Date.now() > stored.expiresAt) {
-    verificationCodes.delete(`reset_${email}`);
-    return res.status(400).json({ error: 'El codi ha caducat.' });
-  }
-  if (stored.code !== code) {
-    return res.status(400).json({ error: 'Codi incorrecte.' });
+  const result = VerificationCodes.consumeCode('reset', email, code);
+  if (result !== 'ok') {
+    return res.status(400).json({ error: CODE_ERRORS[result] });
   }
 
-  verificationCodes.delete(`reset_${email}`);
-
-  const hashedPassword = await bcrypt.hash(newPassword, SALT_ROUNDS);
-  await UserModel.updatePasswordByEmail(email, hashedPassword);
-
-  return res.status(200).json({ message: 'Contrasenya canviada correctament!' });
+  try {
+    const hashedPassword = await bcrypt.hash(newPassword, SALT_ROUNDS);
+    await UserModel.updatePasswordByEmail(email, hashedPassword);
+    return res.status(200).json({ message: 'Contrasenya canviada correctament!' });
+  } catch (error) {
+    console.error('Error canviant la contrasenya:', error);
+    return res.status(500).json({ error: 'Error al canviar la contrasenya.' });
+  }
 };
 
 async function sendResetEmail(email, code) {

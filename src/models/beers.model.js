@@ -33,13 +33,14 @@ const BeersModel = {
         return;
     },
 
-    updateBeerDateTime: async(userBeerId, date, time, dayOfWeek) => {
-        await db.query(
+    updateBeerDateTime: async(userId, userBeerId, date, time, dayOfWeek) => {
+        const [result] = await db.query(
             'UPDATE users_beers ' +
             'SET date=?, time=?, day_of_week=? ' +
-            'WHERE id=?',
-            [date, time,dayOfWeek, userBeerId]
+            'WHERE id=? AND user_id=?',
+            [date, time, dayOfWeek, userBeerId, userId]
         );
+        return result.affectedRows > 0;
     },
 };
 

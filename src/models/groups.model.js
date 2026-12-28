@@ -269,6 +269,14 @@ const GroupsModel = {
     );
   },
 
+  meetupBelongsToGroup: async (meetupId, groupId) => {
+    const [rows] = await db.query(
+      'SELECT id FROM meetups WHERE id = ? AND group_id = ?',
+      [meetupId, groupId]
+    );
+    return rows.length > 0;
+  },
+
   getUserRole: async (groupId, userId) => {
     const [rows] = await db.query(
       'SELECT role FROM group_members WHERE group_id = ? AND user_id = ?',

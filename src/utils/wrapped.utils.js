@@ -86,6 +86,16 @@ const fmt = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate(
 // Ordre fix per al gràfic. Han de coincidir amb els valors de users_beers.day_of_week
 export const WEEK_DAYS = ['Dilluns', 'Dimarts', 'Dimecres', 'Dijous', 'Divendres', 'Dissabte', 'Diumenge'];
 
+const MONTHS_CA = [
+  'gener', 'febrer', 'març', 'abril', 'maig', 'juny',
+  'juliol', 'agost', 'setembre', 'octubre', 'novembre', 'desembre',
+];
+
+/**
+ * Nom del mes en català (month va d'1 a 12).
+ */
+export const getMonthNameCa = (month) => MONTHS_CA[month - 1];
+
 /**
  * Mes anterior a `today` (el que es mostra els dies 1-3). month va d'1 a 12.
  */

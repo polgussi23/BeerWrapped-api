@@ -6,6 +6,7 @@ import groupsRoutes from './routes/groups.routes.js';
 import webRoutes from './routes/web.routes.js';
 import versionRoutes from './routes/version.routes.js';
 import notificacionRoutes from './routes/notification.routes.js';
+import { startMonthlyWrappedJob } from './jobs/monthlyWrapped.job.js';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 
@@ -34,4 +35,5 @@ app.get('/', (req, res) => {
 
 app.listen(PORT, () => {
   console.log(`Servidor escoltant al port ${PORT}`);
+  startMonthlyWrappedJob();
 });

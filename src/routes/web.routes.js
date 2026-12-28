@@ -4,7 +4,12 @@ import { authenticateToken, authorizeSelf } from '../middlewares/auth.middleware
 const router = express.Router();
 
 router.get('', (req, res) => {
-  const { code } = req.query;
+  // El codi es pinta dins de l'HTML i del <script>: només acceptem el format real
+  // (ABCD-1234). Qualsevol altra cosa s'ignora i es mostra la pàgina sense codi.
+  const rawCode = req.query.code;
+  const code = typeof rawCode === 'string' && /^[A-Z0-9]{4}-[A-Z0-9]{4}$/i.test(rawCode)
+    ? rawCode
+    : null;
   const playStoreUrl = 'https://play.google.com/store/apps/details?id=cat.polgussi.birrawrapped';
   
   // Redirigeix al Play Store
@@ -25,12 +30,12 @@ router.get('', (req, res) => {
       </head>
       <body>
         <h2>🍺 T'han convidat a un grup de BirraWrapped!</h2>
-        <p>Necessites l'app per unir-te al grup amb codi <strong>${code}</strong></p>
+        <p>Necessites l'app per unir-te al grup${code ? ` amb codi <strong>${code}</strong>` : ''}</p>
         <a class="btn" href="${playStoreUrl}">Descarrega BirraWrapped</a>
-        <script>
+        ${code ? `<script>
           // Intent d'obrir l'app si està instal·lada
           window.location = 'intent://birrawrapped.polgussi.cat/join?code=${code}#Intent;scheme=https;package=cat.polgussi.birrawrapped;end';
-        </script>
+        </script>` : ''}
       </body>
     </html>
   `);

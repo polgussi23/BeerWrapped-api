@@ -37,6 +37,34 @@ const NotificactionModel = {
         );
         return rows.map(r => r.fcm_token);
     },
+
+    // Dispositius dels usuaris que van registrar alguna birra entre start i end
+    // i que encara no han rebut l'avís d'aquest període ('YYYY-MM')
+    getMonthlyWrappedRecipients: async (start, end, period) => {
+        const [rows] = await db.query(
+            `SELECT dt.user_id, dt.fcm_token AS token
+            FROM device_tokens dt
+            WHERE EXISTS (
+                SELECT 1 FROM users_beers ub
+                WHERE ub.user_id = dt.user_id AND ub.date BETWEEN ? AND ?
+            )
+            AND NOT EXISTS (
+                SELECT 1 FROM monthly_wrapped_notifications n
+                WHERE n.user_id = dt.user_id AND n.period = ?
+            )`,
+            [start, end, period]
+        );
+        return rows;
+    },
+
+    // Marca els usuaris com a avisats. Si algun ja ho estava, no passa res.
+    markMonthlyNotified: async (userIds, period) => {
+        if (userIds.length === 0) return;
+        await db.query(
+            'INSERT IGNORE INTO monthly_wrapped_notifications (user_id, period) VALUES ?',
+            [userIds.map((userId) => [userId, period])]
+        );
+    },
 };
 
 export default NotificactionModel;

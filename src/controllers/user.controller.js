@@ -1,9 +1,11 @@
 import UserModel from '../models/user.model.js';
+import WrappedModel from '../models/wrapped.model.js';
+import { getYearlyWrapped, getMonthlyWrapped } from '../services/wrapped.service.js';
+import { getPreviousMonth } from '../utils/wrapped.utils.js';
 import bcrypt from 'bcrypt';
 import path from 'path';
 import fs from 'fs';
 import multer from 'multer';
-import { env } from 'process';
 import nodemailer from 'nodemailer';
 
 const transporter = nodemailer.createTransport({
@@ -258,14 +260,17 @@ const sendNewIdea = async (req, res) => {
 const getWrappedStatus = async (req, res) => {
   try {
     const { id } = req.params;
-    const data = await UserModel.getWrappedStatus(id);
-
-    if (!data || !data.startDay) {
-      return res.status(200).json({ show: false });
-    }
+    const data = await WrappedModel.getStatus(id);
 
     const today = new Date();
     today.setHours(0, 0, 0, 0);
+
+    // Dies 1, 2 i 3 de cada mes es mostra el mensual
+    const monthly = [1, 2, 3].includes(today.getDate());
+
+    if (!data || !data.startDay) {
+      return res.status(200).json({ show: false, monthly: false });
+    }
 
     // Si el banner ja ha caducat, posem wrapped_status a 'none'
     if (data.wrapped_status === 'banner') {
@@ -274,28 +279,28 @@ const getWrappedStatus = async (req, res) => {
       const daysSinceSeen = Math.floor((today - seenAt) / (1000 * 60 * 60 * 24));
 
       if (daysSinceSeen > 7) {
-        await UserModel.setWrappedStatus(id, 'none');
-        return res.status(200).json({ show: false });
+        await WrappedModel.setStatus(id, 'none');
+        return res.status(200).json({ show: false, monthly });
       }
 
-      return res.status(200).json({ show: true, type: 'banner' });
+      return res.status(200).json({ show: true, type: 'banner', monthly });
     }
 
     if (data.wrapped_status === 'popup') {
-      return res.status(200).json({ show: true, type: 'popup' });
+      return res.status(200).json({ show: true, type: 'popup', monthly });
     }
 
-    // wrapped_status === 'none' — comprovem si toca el Wrapped
+    // wrapped_status === 'none' — comprovem si toca el Wrapped anual
     const wrappedDate = new Date(data.startDay);
     wrappedDate.setFullYear(wrappedDate.getFullYear() + 1);
     wrappedDate.setHours(0, 0, 0, 0);
 
     if (today >= wrappedDate) {
-      await UserModel.setWrappedSeasonStart(id, data.startDay);
-      return res.status(200).json({ show: true, type: 'popup' });
+      await WrappedModel.setSeasonStart(id, data.startDay);
+      return res.status(200).json({ show: true, type: 'popup', monthly });
     }
 
-    return res.status(200).json({ show: false });
+    return res.status(200).json({ show: false, monthly });
 
   } catch (error) {
     console.error('Error al obtenir wrapped status:', error);
@@ -307,7 +312,7 @@ const getWrappedStatus = async (req, res) => {
 const updateWrappedSeen = async (req, res) => {
   try {
     const { id } = req.params;
-    await UserModel.setWrappedSeenAt(id);
+    await WrappedModel.setSeenAt(id);
     return res.status(200).json({ message: 'Wrapped marcat com a vist correctament' });
   } catch (error) {
     console.error('Error al actualitzar wrapped_seen_at:', error);
@@ -318,7 +323,7 @@ const updateWrappedSeen = async (req, res) => {
 const getWrappedData = async (req, res) => {
   try {
     const { id } = req.params;
-    const user = await UserModel.getWrappedStatus(id);
+    const user = await WrappedModel.getStatus(id);
 
     if (!user?.wrapped_season_start) {
       return res.status(400).json({ message: 'No hi ha dades del Wrapped' });
@@ -329,12 +334,37 @@ const getWrappedData = async (req, res) => {
     endDate.setDate(endDate.getDate() - 1);
     const endDateStr = endDate.toISOString().split('T')[0];
 
-    const data = await UserModel.getWrappedData(id, user.wrapped_season_start, endDateStr);
+    const data = await getYearlyWrapped(id, user.wrapped_season_start, endDateStr);
     return res.status(200).json({ wrapped: data });
 
   } catch (error) {
     console.error('Error al obtenir wrapped:', error);
     return res.status(500).json({ message: 'Error al obtenir el wrapped' });
+  }
+};
+
+const getMonthlyWrappedData = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { month: monthParam } = req.query;
+
+    let year, month;
+    if (monthParam) {
+      const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(monthParam);
+      if (!match) {
+        return res.status(400).json({ message: 'El format de month ha de ser YYYY-MM' });
+      }
+      year = Number(match[1]);
+      month = Number(match[2]);
+    } else {
+      ({ year, month } = getPreviousMonth());
+    }
+
+    const data = await getMonthlyWrapped(id, year, month);
+    return res.status(200).json({ wrapped: data });
+  } catch (error) {
+    console.error('Error al obtenir wrapped mensual:', error);
+    return res.status(500).json({ message: 'Error al obtenir el wrapped mensual' });
   }
 };
 
@@ -351,4 +381,5 @@ export default {
   getWrappedStatus,
   updateWrappedSeen,
   getWrappedData,
+  getMonthlyWrappedData,
 };

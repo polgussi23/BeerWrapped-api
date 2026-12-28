@@ -6,6 +6,8 @@ import groupsRoutes from './routes/groups.routes.js';
 import webRoutes from './routes/web.routes.js';
 import versionRoutes from './routes/version.routes.js';
 import notificacionRoutes from './routes/notification.routes.js';
+import { runMigrations } from './config/migrate.js';
+import { startMonthlyWrappedJob } from './jobs/monthlyWrapped.job.js';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 
@@ -32,6 +34,15 @@ app.get('/', (req, res) => {
   res.send('API està funcionant!');
 });
 
+// Sense les taules al dia no té sentit acceptar peticions
+try {
+  await runMigrations();
+} catch (error) {
+  console.error('No s\'ha pogut actualitzar la base de dades. L\'API no arrenca.', error);
+  process.exit(1);
+}
+
 app.listen(PORT, () => {
   console.log(`Servidor escoltant al port ${PORT}`);
+  startMonthlyWrappedJob();
 });

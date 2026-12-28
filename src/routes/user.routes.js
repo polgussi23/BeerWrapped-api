@@ -17,6 +17,7 @@ router.put('/:id/photo', authenticateToken, authorizeSelf, userController.update
 router.post('/:id/idea', authenticateToken, authorizeSelf, userController.sendNewIdea);
 
 router.get('/:id/wrapped', authenticateToken, authorizeSelf, userController.getWrappedData);
+router.get('/:id/wrapped-month', authenticateToken, authorizeSelf, userController.getMonthlyWrappedData);
 router.put('/:id/wrapped-seen', authenticateToken, authorizeSelf, userController.updateWrappedSeen);
 router.get('/:id/wrapped-status', authenticateToken, authorizeSelf, userController.getWrappedStatus);
 
